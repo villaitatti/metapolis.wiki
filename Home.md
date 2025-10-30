@@ -1,10 +1,8 @@
----
-
-## Introduction & Overview
+# Introduction & Overview
 
 Metapolis is a geospatial visualization platform that enables researchers to manage and visualize complex geospatial data. It integrates two primary components: the SQL Sail integration and the Advanced Semantic Map. These components allow Metapolis to connect a PostgreSQL database with PostGIS for geospatial queries and analysis with the ResearchSpace semantic framework.
 
-### Metapolis Overview
+## Metapolis Overview
 
 Metapolis enables users to:
 - Visualize historical geospatial data on interactive maps
@@ -12,7 +10,7 @@ Metapolis enables users to:
 - Link archival sources to geographical locations
 - Create temporal visualizations of changing urban landscapes
 
-### App Structure
+## App Structure
 
 Metapolis is implemented as a ResearchSpace app with the following structure:
 
