@@ -1,5 +1,3 @@
-# Navigating the Metapolis map
-
 This guide covers the Metapolis map view: how to open it, how to move around, how to read, select and filter the buildings it shows, and how to change what it displays.
 
 The map is built from two ResearchSpace components:
