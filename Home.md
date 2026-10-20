@@ -1,312 +1,108 @@
-# Introduction & Overview
+# Metapolis Wiki
 
-Metapolis is a geospatial visualization platform that enables researchers to manage and visualize complex geospatial data. It integrates two primary components: the SQL Sail integration and the Advanced Semantic Map. These components allow Metapolis to connect a PostgreSQL database with PostGIS for geospatial queries and analysis with the ResearchSpace semantic framework.
+**Metapolis: Spatializing Histories through Archival Sources** is a [ResearchSpace](https://github.com/researchspace/researchspace) app for describing historical buildings, events, people and sources, and placing them on an interactive map.
 
-## Metapolis Overview
+Metapolis lets researchers:
 
-Metapolis enables users to:
-- Visualize historical geospatial data on interactive maps
-- Query and analyze spatial relationships
-- Link archival sources to geographical locations
-- Create temporal visualizations of changing urban landscapes
+- describe **Buildings**, **Events**, **People** and **Sources** with semantic forms, and link them to each other;
+- link each Building to a **geometry** (a building footprint) kept in a GIS backend;
+- show the footprints on an **interactive map** with styling by function, a timeline, spyglass/swipe comparison and a 3D view;
+- query the geodata with **SPARQL**, even when it lives in a relational PostGIS database.
 
-## App Structure
+## Table of contents
 
-Metapolis is implemented as a ResearchSpace app with the following structure:
+| Page | What it covers |
+|---|---|
+| **[Home](Home)** | This page: overview, architecture, quick start |
+| **[Installation and Setup](Installation-and-Setup)** | Installing the app with `setup.sh` or by hand, the Ephedra federation, importing the configuration, checks and troubleshooting |
+| **[SQL Sail integration](SQL-Sail-integration)** | How the SQL Sail turns SQL queries into SPARQL results, the Metapolis service descriptor and the predefined queries |
+| **[QLever and SPARQL backends](QLever-and-SPARQL-Backends)** | Using the bundled QLever endpoint, or any SPARQL endpoint, instead of PostGIS |
+| **[Data Model and Forms](Data-Model-and-Forms)** | Ontology, entity configurations, Knowledge Patterns, the four forms and how a Building is linked to its geometry |
+| **[Metapolis Relations System Documentation](Metapolis-Relations-System-Documentation)** | How relations between entities are stored and edited, and how to extend them |
+| **[Implementing SemanticMapAdvanced component](Implementing-SemanticMapAdvanced-component)** | User guide: the Metapolis map page, map navigation, and how to build your own map pages |
+| **[SemanticMapAdvanced Technical Specification](SemanticMapAdvanced-Technical-Specification)** | Developer reference: component architecture, props, state, events and internals |
+
+## How the pieces fit together
+
+Metapolis is split across **two repositories**:
+
+| Repository | What it contains | Where it goes |
+|---|---|---|
+| [`metapolis`](https://github.com/villaitatti/metapolis) | The ResearchSpace **app**: page templates, forms, map views, the repository and service definitions, the PostgreSQL JDBC driver and `setup.sh` | Installed as an app inside your ResearchSpace instance |
+| [`metapolis_setup`](https://github.com/villaitatti/metapolis_setup) | The **backends** in Docker (PostGIS by default, QLever as an alternative) with sample data, and the **`.trig` files** (ontology, entities, Knowledge Patterns) imported into ResearchSpace | Run/imported once, alongside ResearchSpace |
+
+At runtime the flow is:
+
+```
+Metapolis forms & map (ResearchSpace)
+        │  SPARQL
+        ▼
+Ephedra federation ──SERVICE <…federation#metapolis>──▶ "metapolis" repository (SQL Sail)
+                                                              │  SQL
+                                                              ▼
+                                                PostgreSQL + PostGIS (metapolis.buildings)
+```
+
+The app never stores geometries in the triple store. It queries them live from the backend through predefined queries, and links them to semantic entities by ID (`http://metapolis.com/resource/feature/<building_id>`).
+
+PostGIS is the default backend. The `metapolis` repository can also point to a SPARQL endpoint, such as the bundled QLever setup or your own endpoint (see [QLever and SPARQL backends](QLever-and-SPARQL-Backends)). The forms and the map work the same way with any backend.
+
+## What is in the app repository
 
 ```
 metapolis/
-├── config/                     # Configuration files
-│   ├── page-layout/            # Page layout templates
-│   │   └── html-head.hbs       # HTML head template
-│   └── services/               # Service configurations
-│       └── geosql.ttl          # SPARQL service for database queries
-├── data/                       # Data and templates
-│   └── templates/              # HTML templates
-│       └── metapolis:test.html # Test page for Florence buildings
-├── lib/                        # External libraries
-│   └── postgresql-42.2.14.jar  # PostgreSQL JDBC driver
-├── plugin.properties           # Plugin configuration
-└── README.md                   # This documentation
+├── setup.sh                           # First-run setup script
+├── plugin.properties                  # App id (metapolis) / version for ResearchSpace
+├── MAP_NAVIGATION.md                  # How to use the map
+├── config/
+│   ├── namespaces.prop                # metapolis_forms, metapolis_ontology prefixes
+│   ├── repositories/metapolis.ttl     # Backend connection (PostGIS by default; rewritten by setup.sh)
+│   ├── services/metapolis-ephedra.ttl # SPARQL ↔ SQL mapping and predefined queries
+│   └── page-layout/html-head.hbs      # Extra <head> content
+├── data/templates/                    # Start page, map pages, Building/Event/Person/Source forms
+├── assets/images/                     # Static images (basemap thumbnail)
+└── lib/postgresql-42.2.14.jar         # PostgreSQL JDBC driver
 ```
 
-The application primarily consists of HTML templates that utilize the SemanticMapAdvanced component from the ResearchSpace core. The actual implementation of the map components is in the ResearchSpace business core.
+The map components themselves (`semantic-map-advanced`, `semantic-map-controls`) are part of ResearchSpace core (4.0+), in `src/main/web/components/semantic/map-advanced/`. Metapolis only configures them in its templates.
 
-## Requirements
+| Template | Page IRI | Purpose |
+|---|---|---|
+| `http%3A%2F%2Fmetapolis.com%2Fforms%2F{Building,Event,Person,Source}.html` | `http://metapolis.com/forms/…` | Entity forms (see [Data Model and Forms](Data-Model-and-Forms)) |
+| `https%3A%2F%2Fmetapolis.com%2Fresource%2Fmap.html` | `https://metapolis.com/resource/map` | Full map with toolbar, styling and timeline |
+| `https%3A%2F%2Fmetapolis.com%2Fresource%2Fmap_base.html` | `https://metapolis.com/resource/map_base` | Simple map of the features linked to Buildings |
+| `https%3A%2F%2Fmetapolis.com%2Ftemplates%2Ftest.html` | `https://metapolis.com/templates/test` | Test page |
+| `http%3A%2F%2Fwww.researchspace.org%2Fresource%2FStart.html` | `http://www.researchspace.org/resource/Start` | ResearchSpace start page |
 
-Metapolis requires the ResearchSpace platform with specific components:
+## Quick start
 
-- Researchspace installed with Docker, specifying the [build-docker/metapolis](https://github.com/researchspace/researchspace/tree/build-docker/metapolis) branch.
-- QGIS for data preparation (optional)
-- A running PostgreSQL database with PostGIS extension
+Prerequisites: **ResearchSpace 4.0+** running, **Docker** with Docker Compose, **Git**, **Bash** and **curl**.
 
-## Installation Guide
-
-### Step 1: Install ResearchSpace Docker Image
-
-Researchspace can be installed on a [Server](https://github.com/researchspace/researchspace-docker-compose) or on your [local machine](https://documentation.researchspace.org/resource/rsp:Documentation_Download#rs-doc_installationDocker). The following steps are based on the server implementation.
-
-Download or clone the repository the [Researchspace Docker Compose repository](https://github.com/researchspace/researchspace-docker-compose).
-
-Move in the basic folder and update the docker image
 ```bash
-> cd basic/
-> vim .env
+git clone https://github.com/villaitatti/metapolis.git
+cd metapolis
+./setup.sh                                  # starts PostGIS and writes config/repositories/metapolis.ttl
+                                            # (add --data-host host.docker.internal if ResearchSpace runs in Docker)
+# add the metapolis folder to ResearchSpace as an app, restart ResearchSpace, then:
+./setup.sh --rs-url http://localhost:10214  # federation + ontology + entity configurations
 ```
 
-Replace line `23`, change the `RESEARCHSPACE_IMAGE` attribute to match the metapolis label. The new line is: 
+Finally, import `../metapolis_setup/configurations/Metapolis_KP.trig` in **System Settings → Knowledge Patterns**. Full details, manual steps and checks are in [Installation and Setup](Installation-and-Setup).
 
-```RESEARCHSPACE_IMAGE=researchspace/platform-ci:metapolis```
+Once installed:
 
-Follow the setup for the [basic configuration](https://github.com/researchspace/researchspace-docker-compose/tree/master/basic)
+- the Finder sidebar shows **Metapolis Building**, **Event**, **Person** and **Source**;
+- the map is at `http://<host>/resource/?uri=https%3A%2F%2Fmetapolis.com%2Fresource%2Fmap`.
 
-Verify the installation by accessing the ResearchSpace platform at `http://localhost:10214` or the server IP address.
+## Getting help
 
-### Step 2: Database Setup
+- Check the troubleshooting tables in [Installation and Setup](Installation-and-Setup#troubleshooting) and [Implementing SemanticMapAdvanced component](Implementing-SemanticMapAdvanced-component#troubleshooting).
+- Validate SPARQL queries on the `/sparql` page before using them in a template.
+- Search or open an issue on [GitHub](https://github.com/villaitatti/metapolis/issues).
 
-For the database setup, follow the comprehensive guide in the [metapolis_setup repository](https://github.com/villaitatti/metapolis_setup):
+## Acknowledgements
 
-1. **Clone the setup repository**:
-   ```bash
-   git clone https://github.com/villaitatti/metapolis_setup.git
-   cd metapolis_setup
-   ```
+Funded by the National Endowment for the Humanities (NEH) as part of the Digital Humanities Advancement Grants.
 
-2. **Follow Step 1: Database Setup** in the repository's README.md:
-   - **Environment Configuration**: Copy `.env.template` to `.env` and configure your database credentials
-   - **Launch Database**: Use Docker Compose to start PostgreSQL with PostGIS
-   - **Initialize Data**: Automatic setup of PostGIS, schema creation, and sample Florence buildings data
-   - **Verify Setup**: Test database connection and data integrity
-
-3. **Repository Configuration**: Update your ResearchSpace repository configuration to connect to the database using the credentials from your `.env` file
-
-The setup repository provides:
-- **Complete Docker environment** with PostgreSQL 15 + PostGIS 3.3
-- **Environment variable configuration** for secure credential management
-- **Sample Florence buildings dataset** with realistic geospatial data
-- **Comprehensive verification commands** to ensure proper setup
-
-### Step 3: Prerequisites and Setup
-
-Before using Metapolis, ensure you have completed:
-
-1. **Database Setup**: PostgreSQL with PostGIS extension (see Step 2 above)
-2. **Knowledge Platform**: ResearchSpace platform configuration
-3. **Sample Data**: Florence buildings dataset (included in database setup)
-
-**For detailed setup instructions, see the comprehensive setup guide in the [metapolis_setup repository](https://github.com/villaitatti/metapolis_setup).**
-
-### Step 4: Service Configuration
-
-The geosql service configuration at `config/services/geosql.ttl` enables SPARQL queries against your PostgreSQL database.
-
-**Key Features:**
-- Adapted for the Buildings table structure (id, name, function, geom)
-- 15+ predefined queries for common use cases
-- Florence-specific spatial queries
-- Bounding box and distance-based queries
-
-**Example SPARQL Usage:**
-```sparql
-PREFIX rs_sql_sail: <http://www.researchspace.org/resource/system/sql#>
-PREFIX metapolis_sql: <http://www.researchspace.org/resource/system/service/metapolis_sql#>
-
-SELECT ?name ?function ?wkt WHERE {
-  ?result rs_sql_sail:hasQueryId "all_buildings" .
-  ?result metapolis_sql:name ?name .
-  ?result metapolis_sql:function ?function .
-  ?result metapolis_sql:wkt ?wkt .
-}
-```
-
-### Step 5: Test Page - Florence Buildings Map
-
-A test HTML page has been created at `data/templates/metapolis:test.html` to demonstrate the SemanticMap component.
-
-**Features:**
-- Interactive map centered on Florence
-- Color-coded building function badges
-- Multiple base map options
-- Popup information with building details
-
-**Access:** `http://localhost:10214/resource/metapolis:test`
-
-### Step 6: Optional: Import Data from QGIS
-
-If you have existing geospatial data in QGIS that you want to import:
-
-1. **Export data from QGIS to PostgreSQL:**
-   - Open your project in QGIS
-   - Go to Database > DB Manager
-   - Connect to your PostgreSQL database using the connection details from the setup guide
-   - Select the layers you want to export
-   - Right-click and select "Export to PostgreSQL"
-   - Configure the export settings (schema: `metapolis`, table name, etc.)
-   - Click "OK" to export the data
-
-2. **Configure SQL Sail integration in ResearchSpace:**
-
-   Use the configuration provided in the setup guide.
-
-For more detailed information, see the [SQL Sail integration wiki](https://github.com/villaitatti/metapolis/wiki/SQL-Sail-integration).
-
-## Implementation Guide
-
-### SemanticMapAdvanced Component
-
-The SemanticMapAdvanced component is the core of Metapolis, providing interactive map visualization capabilities. It integrates with the SQL Sail to query geospatial data from PostgreSQL.
-
-Key features of the SemanticMapAdvanced component:
-- Interactive map visualization
-- Temporal filtering
-- Feature selection and highlighting
-- Custom styling based on feature properties
-- Integration with other ResearchSpace components
-
-For detailed implementation information, see the [SemanticMapAdvanced component wiki](https://github.com/villaitatti/metapolis/wiki/Implementing-SemanticMapAdvanced-component).
-
-### HTML Template Creation
-
-To create a map visualization page, follow these steps:
-
-1. Create a new HTML template file in your ResearchSpace instance
-2. Implement the SemanticMapAdvanced component with appropriate configuration
-3. Configure the map controls and layers
-
-Here's a basic template example:
-
-```html
-<div style="width: 100%; height: 95vh; display: flex; position: relative">
-  <!-- Sidebar component -->
-  <semantic-map-controls
-    id="my-map-controls"
-    target-map-id="my-map"
-    features-options-enabled="true"
-    features-taxonomies="function"
-    features-color-taxonomies="function"
-    features-colors-palette='{
-        "Religious":"rgba(46,125,50,0.9)",
-        "Government":"rgba(21,101,192,0.9)",
-        "Cultural":"rgba(194,24,91,0.9)",
-        "Commercial":"rgba(239,108,0,0.9)"
-      }'
-    render-template="{{> feature-details}}"
-    template-mapping='{
-      "selectedFeature": "{{> feature-details}}"
-    }'
-  >
-    <template id="feature-details">
-      <!-- Custom feature details template -->
-      <div>
-        <h3>{{name}}</h3>
-        <p>Function: {{function}}</p>
-        <p>ID: {{building_id}}</p>
-      </div>
-    </template>
-  </semantic-map-controls>
-
-  <!-- Map component -->
-  <div style="flex: 1; position: relative">
-    <semantic-context repository="metapolis">
-      <semantic-map-advanced
-        id="my-map"
-        target-controls='["my-map-controls"]'
-        feature-selection-targets='["my-map-controls"]'
-        map-options='{"crs":"EPSG:4326", "center": [43.7731, 11.2560], "zoom": 14}'
-        selected-feature-style='{
-            "color": "rgba(0, 128, 255, 1)",
-            "borderColor": "black",
-            "borderWidth": 2
-          }'
-        query='
-          PREFIX rs_sql_sail: <http://www.researchspace.org/resource/system/sql#>
-          PREFIX metapolis_sql: <http://www.researchspace.org/resource/system/service/metapolis_sql#>
-
-          SELECT * WHERE {
-            ?root rs_sql_sail:hasQueryId "all_buildings";	
-                  metapolis_sql:building_id ?building_id;
-                  metapolis_sql:name ?name;
-                  metapolis_sql:function ?function;
-                  metapolis_sql:wkt ?wkt
-          }'
-      >
-        <!-- Base map layers -->
-        <tiles-layer
-          thumbnail="../assets/images/osm.png"
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          identifier="OpenStreetMap"
-          name="OpenStreetMap"
-          level="basemap"
-          author="OpenStreetMap"
-          year="2024"
-        >
-        </tiles-layer>
-        
-        <!-- Add additional tile layers as needed -->
-      </semantic-map-advanced>
-    </semantic-context>
-  </div>
-</div>
-```
-
-## Examples & Use Cases
-
-### Historical Urban Development Visualization
-
-Metapolis can be used to visualize the historical development of urban areas over time. By configuring the timeline component, users can see how cities evolved through different periods.
-
-![Historical Urban Development](https://github.com/villaitatti/metapolis/wiki/images/historical-development.png)
-
-### Archival Source Integration
-
-Researchers can link archival sources to geographical locations, creating a rich contextual understanding of historical documents.
-
-```html
-<template id="document-template">
-  <div class="document-card">
-    <h3>{{title}}</h3>
-    <p>Date: {{date}}</p>
-    <p>Source: {{archive}}</p>
-    <div class="document-image">
-      <img src="{{imageUrl}}" alt="{{title}}">
-    </div>
-    <p>{{description}}</p>
-  </div>
-</template>
-```
-
-### Thematic Mapping
-
-Create thematic maps by configuring the color palette based on feature categories:
-
-```html
-features-colors-palette='{
-  "Religious":"rgba(46,125,50,0.9)",
-  "Government":"rgba(21,101,192,0.9)",
-  "Cultural":"rgba(194,24,91,0.9)",
-  "Commercial":"rgba(239,108,0,0.9)"
-}'
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Map doesn't display**: Check that your PostgreSQL connection is properly configured and that your SPARQL query returns valid WKT geometries.
-
-2. **Features not appearing**: Verify that your data has the correct structure and that the service configuration matches your database schema.
-
-3. **Performance issues**: Large datasets may cause performance problems. Consider optimizing your PostgreSQL database with appropriate indexes:
-
-```sql
-CREATE INDEX idx_geom ON metapolis.buildings USING GIST (geom);
-```
-
-4. **CORS errors**: If loading external tile layers, ensure that the server allows cross-origin requests.
-
-### Debugging Tips
-
-- Enable debug logging in ResearchSpace by adding `-Dlog4j.configurationFile=file:///opt/researchspace/config/log4j2-debug.xml` to your PLATFORM_OPTS
-- Use browser developer tools to inspect network requests and JavaScript errors
-- Validate your SPARQL queries using the ResearchSpace SPARQL editor before using them in the map component
-
+- **Project:** Metapolis: Spatializing Histories through Archival Sources ([HAA-287761-22](https://apps.neh.gov/publicquery/AwardDetail.aspx?gn=HAA-287761-22))
+- **Project Director:** Lukas Klic
